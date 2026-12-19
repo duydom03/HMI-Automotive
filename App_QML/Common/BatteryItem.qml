@@ -77,7 +77,7 @@ Item {
         Text {
             id: valuecharge
             width: 50; height: 50
-            text: Math.round(mainbattery.chargeLevel / battery.heightBattery * 100) + "%"
+            text: Math.round(mainbattery.chargeLevel / root.heightBattery * 100) + "%"
             anchors.leftMargin: 0
             anchors.rightMargin: -100
             font.pointSize: 25
@@ -105,7 +105,7 @@ Item {
         Text {
             id: valuechargeoff
             width: 50; height: 50
-            text: Math.round(mainbattery.chargeLevel / battery.heightBattery * 100) + "%"
+            text: Math.round(mainbattery.chargeLevel / root.heightBattery * 100) + "%"
             anchors.leftMargin: 6
             anchors.topMargin: -14
             anchors.rightMargin: -100

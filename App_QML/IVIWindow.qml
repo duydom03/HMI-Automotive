@@ -22,13 +22,15 @@ Window {
     Connections {
         target: serialManager
 
-        onThemeReceived:{
+        function onThemeReceived(theme) {
+            updatingFromESP32 = true
             isDarkTheme = (theme === "dark")
             themeSwitch.checked = isDarkTheme
             updatingFromESP32 = false
         }
 
-        onLanguageReceived:{
+        function onLanguageReceived(lang) {
+            updatingFromESP32 = true
             currentLang = lang
             translatorMgr.switchLanguage(lang)
             languageBox.currentIndex = (lang === "vi" ? 1 : 0)
@@ -815,8 +817,7 @@ Window {
                                     if (next >= musicModel.count) {
                                         next = 0
                                     }
-                                    playPauseButton.isPlaying = true
-                                    isPlaying = true
+                                    windowIVI.isPlaying = true
                                     parent.loadSong(next)
                                     serialManager.sendSongNumber(next + 1)
                                 }
@@ -937,12 +938,10 @@ Window {
                             width: 49
                             height: 52
 
-                            property bool isPlaying: false
-
                             Text {
                                 id: playPauseIcon
                                 anchors.centerIn: parent
-                                text: isPlaying ? "❚❚" : "▶︎"
+                                text: windowIVI.isPlaying ? "❚❚" : "▶︎"
                                 color: iconColor
                                 font.pixelSize: 32
                                 font.bold: true
@@ -964,9 +963,9 @@ Window {
                                 id: playPauseMouseArea
                                 anchors.fill: parent
                                 onClicked: {
-                                    isPlaying = !isPlaying
-                                    console.log("Music button clicked - isPlaying:", isPlaying)
-                                    if (isPlaying) {
+                                    windowIVI.isPlaying = !windowIVI.isPlaying
+                                    console.log("Music button clicked - isPlaying:", windowIVI.isPlaying)
+                                    if (windowIVI.isPlaying) {
                                         // Resume nhạc hoặc phát bài mới
                                         serialManager.sendCommand("start")
                                     } else {
@@ -1004,8 +1003,7 @@ Window {
                                     if (prevIndex < 0) {
                                         prevIndex = musicModel.count - 1
                                     }
-                                    playPauseButton.isPlaying = true
-                                    isPlaying = true
+                                    windowIVI.isPlaying = true
                                     parent.parent.loadSong(prevIndex)
                                     serialManager.sendSongNumber(prevIndex + 1)
                                 }
@@ -1038,8 +1036,7 @@ Window {
                                     if (nextIndex >= musicModel.count) {
                                         nextIndex = 0
                                     }
-                                    playPauseButton.isPlaying = true
-                                    isPlaying = true
+                                    windowIVI.isPlaying = true
                                     parent.parent.loadSong(nextIndex)
                                     serialManager.sendSongNumber(nextIndex + 1)
                                 }
@@ -1177,8 +1174,7 @@ Window {
                                         console.log("Playing:", title, "-", artist)
                                         var musicPage = parent.parent.parent.parent
                                         musicPage.loadSong(index)
-                                        playPauseButton.isPlaying = true
-                                        isPlaying = true
+                                        windowIVI.isPlaying = true
 
                                         serialManager.sendSongNumber(index + 1)
                                     }
@@ -1247,6 +1243,8 @@ Window {
                                 model: ["en", "vi"]
                                 currentIndex: 0
                                 onCurrentIndexChanged: {
+                                    if (updatingFromESP32)
+                                        return
                                     console.log("Changing language to:", model[currentIndex])
                                     translatorMgr.switchLanguage(model[currentIndex])
                                     serialManager.sendCommand("lang:" + model[currentIndex])

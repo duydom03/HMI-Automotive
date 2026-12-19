@@ -46,6 +46,7 @@ Window {
                 imgWidth: 32
                 imgSource: "qrc:/Images/Icon-left/turn-left.svg"
                 buttonIndex: 4
+                blink: true
             }
             ListElement {
                 name: "handbrake"
@@ -54,6 +55,7 @@ Window {
                 imgWidth: 32
                 imgSource: "qrc:/Images/Icon-left/handbrake.svg"
                 buttonIndex: 7
+                blink: false
             }
             ListElement {
                 name: "battery"
@@ -62,6 +64,7 @@ Window {
                 imgWidth: 32
                 imgSource: "qrc:/Images/Icon-left/battery.svg"
                 buttonIndex: 9
+                blink: true
             }
             ListElement {
                 name: "temperature"
@@ -70,6 +73,7 @@ Window {
                 imgWidth: 32
                 imgSource: "qrc:/Images/Icon-left/temperature.svg"
                 buttonIndex: 8
+                blink: false
             }
             ListElement {
                 name: "abs"
@@ -78,7 +82,10 @@ Window {
                 imgWidth: 32
                 imgSource: "qrc:/Images/Icon-left/brake-abs.svg"
                 buttonIndex: 3
+                blink: false
             }
+
+
         }
 
         Repeater {
@@ -92,10 +99,10 @@ Window {
                 source: imgSource
                 fillMode: Image.PreserveAspectFit
 
-                // Opacity mặc định
-                opacity: 1
+                // Opacity mặc định (tắt)
+                opacity: 0.5
 
-                // Animation nháy
+                // Animation nháy (chỉ dùng cho icon có blink: true)
                 SequentialAnimation {
                     id: blinkAnimation
                     loops: Animation.Infinite
@@ -121,13 +128,18 @@ Window {
 
                 Connections {
                     target: serialManager
-                    onEspDataUpdated: function(data) {
+                    function onEspDataUpdated() {
                         if (buttonIndex >= 0 && buttonIndex < espData.buttons.length) {
                             if (espData.buttons[buttonIndex] === 1) {
-                                blinkAnimation.running = true
+                                if (blink) {
+                                    blinkAnimation.running = true
+                                } else {
+                                    blinkAnimation.running = false
+                                    imageIcon.opacity = 1
+                                }
                             } else {
                                 blinkAnimation.running = false
-                                imageIcon.opacity = 1
+                                imageIcon.opacity = 0.5
                             }
                         }
                     }
@@ -147,11 +159,11 @@ Window {
 
         ListModel {
             id: iconModel2
-            ListElement { name: "turnright"; imgX: 38; imgY: 53; imgWidth: 32;  imgSource: "qrc:/Images/Icon-right/turn-right.svg"; buttonIndex: 5 }
-            ListElement { name: "lighthigh"; imgX: 84; imgY: 84; imgWidth: 32; imgSource: "qrc:/Images/Icon-right/light-high.svg"; buttonIndex: 1 }
-            ListElement { name: "lightdown"; imgX: 122; imgY: 129; imgWidth: 32;  imgSource: "qrc:/Images/Icon-right/light-down.svg"; buttonIndex: 2 }
-            ListElement { name: "seatbelt"; imgX: 147; imgY: 184; imgWidth: 32; imgSource: "qrc:/Images/Icon-right/seat-belt.svg"; buttonIndex: 6 }
-            ListElement { name: "parking"; imgX: 165; imgY: 241; imgWidth: 32; imgSource: "qrc:/Images/Icon-right/parking.svg"; buttonIndex: 0 }
+            ListElement { name: "turnright"; imgX: 38; imgY: 53; imgWidth: 32;  imgSource: "qrc:/Images/Icon-right/turn-right.svg"; buttonIndex: 5; blink: true }
+            ListElement { name: "lighthigh"; imgX: 84; imgY: 84; imgWidth: 32; imgSource: "qrc:/Images/Icon-right/light-high.svg"; buttonIndex: 1; blink: false }
+            ListElement { name: "lightdown"; imgX: 122; imgY: 129; imgWidth: 32;  imgSource: "qrc:/Images/Icon-right/light-down.svg"; buttonIndex: 2; blink: false }
+            ListElement { name: "seatbelt"; imgX: 147; imgY: 184; imgWidth: 32; imgSource: "qrc:/Images/Icon-right/seat-belt.svg"; buttonIndex: 6; blink: false }
+            ListElement { name: "parking"; imgX: 165; imgY: 241; imgWidth: 32; imgSource: "qrc:/Images/Icon-right/parking.svg"; buttonIndex: 0; blink: false }
         }
 
         Repeater {
@@ -165,7 +177,8 @@ Window {
                 source: imgSource
                 fillMode: Image.PreserveAspectFit
 
-                opacity: 1
+                opacity: 0.5
+
 
                 SequentialAnimation {
                     id: blinkAnimation2
@@ -178,13 +191,18 @@ Window {
 
                 Connections {
                     target: serialManager
-                    onEspDataUpdated: function(data) {
+                    function onEspDataUpdated() {
                         if (buttonIndex >= 0 && buttonIndex < espData.buttons.length) {
                             if (espData.buttons[buttonIndex] === 1) {
-                                blinkAnimation2.running = true
+                                if (blink) {
+                                    blinkAnimation2.running = true
+                                } else {
+                                    blinkAnimation2.running = false
+                                    imageIcon2.opacity = 1
+                                }
                             } else {
                                 blinkAnimation2.running = false
-                                imageIcon2.opacity = 1
+                                imageIcon2.opacity = 0.5
                             }
                         }
                     }
@@ -381,6 +399,7 @@ Window {
             anchors.bottomMargin: 20
             anchors.leftMargin: 30
             source: "Images/Icon-left/battery.svg"
+
         }
 
 

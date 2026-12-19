@@ -1,0 +1,8 @@
+build-Final_project-*/
+App_QML/build/
+graphify-out/
+App_QML/*.qm
+**/~$*.docx
+*.pro.user
+
+

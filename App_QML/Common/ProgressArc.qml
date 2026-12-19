@@ -55,9 +55,10 @@ Item {
         }
     }
 
-    // Hiển thị giá trị
+    // Hiển thị giá trị (ClusterWindow tự vẽ textkm/texttacho ở giữa nên ẩn để tránh đè chữ)
     Text {
         id: textValue
+        visible: false
         anchors.centerIn: parent
         text: Math.round(root.progress * root.maxValue)
         font.pixelSize: 35

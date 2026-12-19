@@ -1,11 +1,24 @@
 #include "serialmanager.h"
 #include <QDebug>
+#include <QSerialPortInfo>
 
 SerialManager::SerialManager(QObject *parent) : QObject(parent)
 {
     connect(&serial, &QSerialPort::readyRead, this, &SerialManager::readData);
 
-    QString portName = "/dev/ttyUSB0";
+    QString portName;
+    for (const QSerialPortInfo &info : QSerialPortInfo::availablePorts()) {
+        const QString desc = info.description().toLower();
+        if (desc.contains("cp210") || desc.contains("ch340") || desc.contains("usb") || desc.contains("uart")) {
+            portName = info.portName();
+            break;
+        }
+    }
+    if (portName.isEmpty()) {
+        qDebug() << "No ESP32 USB-UART port detected; running in UI-only mode.";
+        return;
+    }
+
     int baudRate = 115200;
     openPort(portName, baudRate);
 
@@ -89,6 +102,8 @@ void SerialManager::sendSongNumber(int num)
     }
 }
 void SerialManager::sendCommand(const QString &cmd) {
+    if (!serial.isOpen())
+        return;
     serial.write(cmd.toUtf8() + "\n");
     qDebug() << "Send to ESP32:" << cmd.toUtf8() + "\n";
 }
