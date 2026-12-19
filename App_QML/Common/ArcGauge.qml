@@ -30,7 +30,7 @@ Item {
 
         Connections {
             target: root
-            onProgressChanged: canvas.requestPaint()
+            function onProgressChanged() { canvas.requestPaint() }
         }
 
         onPaint: {

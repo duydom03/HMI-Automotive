@@ -16,9 +16,9 @@ Item {
         anchors.fill: parent
 
         Connections {
-                target: root
-                onProgressChanged: canvas.requestPaint()
-            }
+            target: root
+            function onProgressChanged() { canvas.requestPaint() }
+        }
 
         onPaint: {
             var ctx = getContext("2d")

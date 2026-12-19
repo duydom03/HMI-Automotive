@@ -1,0 +1,17 @@
+[Unit]
+Description=Automotive Cluster HMI (Qt 6 + SocketCAN + FOTA)
+After=network-online.target graphical.target
+
+[Service]
+Type=simple
+User=pi
+Environment=DISPLAY=:0
+Environment=HMI_FULLSCREEN=1
+Environment=CAN_INTERFACE=can0
+Environment=FOTA_SERVER_URL=http://192.168.1.100:8000
+ExecStart=/opt/hmi/current/Final_project
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target

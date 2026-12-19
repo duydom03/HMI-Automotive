@@ -1,12 +1,11 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
-#include <QTranslator>
 #include <QDebug>
 
-#include <serialmanager.h>
+#include "canmanager.h"
+#include "fotamanager.h"
 #include "espdata.h"
-#include "translatormanager.h"
 
 int main(int argc, char *argv[])
 {
@@ -14,13 +13,14 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
 
     QQmlApplicationEngine engine;
-    SerialManager serialManager;
-    TranslatorManager translatorManager(&app);
+    CanManager canManager;
+    FotaManager fotaManager(&canManager);
 
-    // Register translator manager to QML
-    engine.rootContext()->setContextProperty("translatorMgr", &translatorManager);
-    engine.rootContext()->setContextProperty("serialManager", &serialManager);
-    engine.rootContext()->setContextProperty("espData", serialManager.espData());
+    engine.rootContext()->setContextProperty("canManager", &canManager);
+    engine.rootContext()->setContextProperty("fotaManager", &fotaManager);
+    engine.rootContext()->setContextProperty("espData", canManager.espData());
+    engine.rootContext()->setContextProperty("startFullScreen", qEnvironmentVariableIntValue("HMI_FULLSCREEN") == 1);
+
     engine.load(QUrl(QStringLiteral("qrc:/main.qml")));
     if (engine.rootObjects().isEmpty())
         return -1;

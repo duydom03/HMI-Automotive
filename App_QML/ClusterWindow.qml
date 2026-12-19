@@ -5,16 +5,28 @@ import "Common"
 Window {
     id: windowCluster
     visible: true
-    width: 1280
-    height: 520
-    title: qsTr("Cluster")
+    visibility: startFullScreen ? Window.FullScreen : Window.Windowed
+    width: 1024
+    height: 600
+    color: "#000000"
+    title: qsTr("Automotive Cluster — v") + fotaManager.currentVersion
+
+    readonly property bool isV2Theme: fotaManager.currentVersion.indexOf("2.") === 0
 
     Component.onCompleted: {
-           startGaugeAnimation()
-       }
+        startGaugeAnimation()
+    }
     function startGaugeAnimation() {
-           animFull.start()
-       }
+        animFull.start()
+    }
+
+    // Responsive canvas: keeps exact 1280x520 layout scaled cleanly to 7-inch 800x480 / 1024x600 / HDMI
+    Item {
+        id: clusterStage
+        width: 1280
+        height: 520
+        anchors.centerIn: parent
+        scale: Math.min(windowCluster.width / 1280.0, windowCluster.height / 520.0)
 
     Item {
         id: background
@@ -22,12 +34,13 @@ Window {
         height: parent.height
         Image {
             id: imgbackground
+            anchors.fill: parent
             fillMode: Image.PreserveAspectFit
             source: content2.visible
                 ? "qrc:/Images/Back-ground/Bg-battery.svg"
                 : "qrc:/Images/Back-ground/Bg-music.svg"
         }
-       }
+    }
 
     // Icon left
     Item {
@@ -127,7 +140,7 @@ Window {
                 }
 
                 Connections {
-                    target: serialManager
+                    target: canManager
                     function onEspDataUpdated() {
                         if (buttonIndex >= 0 && buttonIndex < espData.buttons.length) {
                             if (espData.buttons[buttonIndex] === 1) {
@@ -190,7 +203,7 @@ Window {
                 }
 
                 Connections {
-                    target: serialManager
+                    target: canManager
                     function onEspDataUpdated() {
                         if (buttonIndex >= 0 && buttonIndex < espData.buttons.length) {
                             if (espData.buttons[buttonIndex] === 1) {
@@ -262,8 +275,8 @@ Window {
                id: progressArc1
                anchors.fill: parent
                maxValue: 160
-               colorStart: "#ffffff"
-               colorEnd: "#ff6a00"
+               colorStart: isV2Theme ? "#00E5FF" : "#ffffff"
+               colorEnd: isV2Theme ? "#FF1744" : "#ff6a00"
                allowUpdate: false
            }
 
@@ -278,7 +291,7 @@ Window {
             }
         Text {
             id: textecho
-            text: qsTr("Echo")
+            text: isV2Theme ? qsTr("Sport v2") : qsTr("Eco")
             anchors.rightMargin: 0
             anchors.leftMargin: 1
             anchors.top: textkm.bottom
@@ -286,12 +299,12 @@ Window {
             anchors.left: textkm.left
             anchors.right: textkm.right
             horizontalAlignment: Text.AlignHCenter
-            color: "#FFF"
+            color: isV2Theme ? "#00E5FF" : "#FFF"
             font.pointSize: 12
         }
         Connections {
-            target: serialManager
-            onEspDataUpdated: {
+            target: canManager
+            function onEspDataUpdated() {
                 if (progressArc1.allowUpdate)
                     progressArc1.progress = espData.pot32 / progressArc1.maxValue
             }
@@ -319,8 +332,8 @@ Window {
                id: progressArc
                anchors.fill: parent
                maxValue: 8
-               colorStart: "#ffffff"
-               colorEnd: "#ff6a00"
+               colorStart: isV2Theme ? "#00E5FF" : "#ffffff"
+               colorEnd: isV2Theme ? "#FF1744" : "#ff6a00"
                allowUpdate: false
            }
 
@@ -349,8 +362,8 @@ Window {
             font.pointSize: 12
         }
         Connections {
-            target: serialManager
-            onEspDataUpdated: {
+            target: canManager
+            function onEspDataUpdated() {
                 if (progressArc.allowUpdate)
                     progressArc.progress = espData.pot33 / progressArc.maxValue
             }
@@ -382,8 +395,8 @@ Window {
         }
 
         Connections {
-            target: serialManager
-            onEspDataUpdated: {
+            target: canManager
+            function onEspDataUpdated() {
                 if (fuelGauge.allowUpdate) {
                     fuelGauge.progress = espData.pot34 / 100.0
                 }
@@ -429,8 +442,8 @@ Window {
 
         // Connections để cập nhật dữ liệu ESP32
         Connections {
-            target: serialManager
-            onEspDataUpdated: {
+            target: canManager
+            function onEspDataUpdated() {
                 if (tempGauge.allowUpdate) {
                     tempGauge.progress = espData.temp / 50.0
                 }
@@ -647,8 +660,8 @@ Window {
             anchors.centerIn: parent
         }
         Connections {
-            target: serialManager
-            onEspDataUpdated: function(data) {
+            target: canManager
+            function onEspDataUpdated() {
                 // Chuyển % sang px
                 battery.chargeLevel = espData.pot34 * battery.heightBattery / 100
 
@@ -694,21 +707,53 @@ Window {
                 }
             }
 
-//        // Vuốt để chuyển trang
+        // Vuốt để chuyển trang
         MultiPointTouchArea {
             anchors.fill: parent
+            enabled: !(fotaManager.updateReady || fotaManager.busy)
             onReleased: {
                 if (touchPoints[0].x - touchPoints[0].startX > 100) {
                     content2.visible = true
                     content1.visible = false
                 } else if (touchPoints[0].startX - touchPoints[0].x > 100) {
-                    // Vuốt trái → sang content2
                     content2.visible = false
                     content1.visible = true
                 }
             }
         }
 
+        // Version & CAN status pill (visible for FOTA v1 -> v2 verification)
+        Rectangle {
+            id: versionPill
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.bottomMargin: 8
+            anchors.leftMargin: 16
+            width: versionText.implicitWidth + 24
+            height: 26
+            radius: 13
+            color: isV2Theme ? "#CC004D66" : "#AA1A2530"
+            border.color: isV2Theme ? "#00E5FF" : "#4A6075"
+            border.width: 1
+
+            Text {
+                id: versionText
+                anchors.centerIn: parent
+                text: "HMI v" + fotaManager.currentVersion + "  |  ECU v" + espData.ecuVersion + (canManager.connected ? "  |  CAN OK" : "  |  CAN OFF")
+                color: isV2Theme ? "#00E5FF" : "#C8D6E5"
+                font.pixelSize: 12
+                font.bold: true
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: fotaManager.checkNow()
+            }
+        }
+
+        // FOTA Update Notification & Progress Modal
+        FotaDialog {}
     }
+}
 
 
