@@ -1,50 +1,43 @@
-# Automotive HMI (Human-Machine Interface) System
+# Design and Implementation of an Automotive Display System with Integrated Firmware Over-The-Air (FOTA) Updates (`release_ver2`)
 
-A real-time Automotive Human-Machine Interface (HMI) dashboard application developed using the **Qt Framework** and **C++**. This project simulates a modern vehicle's digital instrument cluster, combining critical vehicle telemetry monitoring with infotainment features.
+Hệ thống hiển thị cụm đồng hồ ô tô (Cluster-only) chạy **Qt 6.8.2** trên **Raspberry Pi 3 (Debian 13 Trixie `aarch64`, màn hình cảm ứng 7 inch)**, giao tiếp **CAN Bus 500 kbps** với **ESP32-WROOM-32E**, và tích hợp cập nhật phần mềm qua mạng **FOTA (`ver1 → ver2`)** có xác nhận người dùng, kiểm tra toàn vẹn `SHA-256`/`CRC32` và cơ chế tự động Rollback.
 
-## 🚀 Features
+## Kiến trúc hệ thống
 
-- **Fuel Management Gauge:** Real-time monitoring and fluid visualization of fuel consumption and remaining levels.
-- **Infotainment Music Player:** A fully functional media player simulation with interactive controls (Play, Pause, Next, Previous, Track Info).
-- **Data Communication:** Integrated **UART** serial communication handler for low-latency data synchronization between backend microcontrollers (sensor simulation) and the HMI display.
-- **Optimized UI/UX:** Built with **QML** for smooth dynamic animations and fluid UI rendering.
+- **FOTA Server (Laptop LAN — `fota_server/main.py`):** Python FastAPI phục vụ `/api/version.json`, giao diện web upload gói `ver2` (`/`) và tải binary kèm `SHA-256`.
+- **Automotive Cluster (Raspberry Pi 3 — `App_QML/`):**
+  - Chỉ hiển thị **Cluster** ([ClusterWindow.qml](App_QML/ClusterWindow.qml)), tự scale responsive cho màn hình 7 inch (`800×480` / `1024×600`).
+  - [CanManager](App_QML/canmanager.cpp) đọc/ghi CAN Bus 500 kbps qua `Qt SerialBus` (`SocketCAN can0` + `MCP2515`).
+  - [FotaManager](App_QML/fotamanager.cpp) + [FotaDialog.qml](App_QML/Common/FotaDialog.qml) kiểm tra phiên bản định kỳ 10 giây, hiện thông báo khi có `v2.0.0`, giữ nguyên `v1.0.0` nếu từ chối, hoặc nạp kép ESP32 qua CAN + đổi symlink A/B (`/opt/hmi/current`) trên RPi 3 kèm health-check 6 giây.
+- **ECU Node (ESP32-WROOM-32E — `PF_ESP32/esp32_can_fota/esp32_can_fota.ino`):**
+  - Giao tiếp **TWAI** (`TX=GPIO 26`, `RX=GPIO 14`) + transceiver **SN65HVD230 (3.3V)** + điện trở đầu cuối **120 Ω**.
+  - Đọc 3 biến trở (`GPIO 32–34`), 8 nút nhấn chống dội 30 ms (`GPIO 4, 5, 18, 19, 21, 22, 23, 25`), `DHT22` (`GPIO 27`); phát khung CAN `0x101`/`0x102` mỗi 100 ms.
+  - Nhận CAN-OTA (`0x300`–`0x302`) theo khối 256 byte + `CRC32`, ghi phân vùng `ota_0`/`ota_1` (`Update.h`) và tự rollback qua `esp_ota_mark_app_valid_cancel_rollback()`.
+- **Hợp đồng CAN dùng chung:** [common/can_protocol.h](common/can_protocol.h) (kèm unit test [tests/test_can_protocol.cpp](tests/test_can_protocol.cpp)).
 
-## 🛠️ Tech Stack & Tools
+## Quick Start
 
-- **Programming Languages:** C++, QML
-- **Framework:** Qt Framework (Qt Quick)
-- **Protocols:** UART (Serial Communication)
-- **Environment:** Linux / Ubuntu
-- **Version Control:** Git
+### 1. Chạy FOTA Server trên Laptop LAN
+```bash
+pip install -r fota_server/requirements.txt
+uvicorn main:app --app-dir fota_server --host 0.0.0.0 --port 8000
+```
+Mở `http://localhost:8000` để upload gói `v2.0.0` (`hmi_v2.tar.gz` và/hoặc `esp32_can_v2.bin`).
 
-## 📸 Screenshots & Demo
+### 2. Nạp Firmware ESP32 (Arduino IDE)
+- Chọn Partition Scheme: **Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)**.
+- Mở [PF_ESP32/esp32_can_fota/esp32_can_fota.ino](PF_ESP32/esp32_can_fota/esp32_can_fota.ino), nạp bản `v1.0` (`FW_VERSION_MAJOR 1`).
+- Khi tạo file `.bin` cho FOTA `v2.0`, đổi `FW_VERSION_MAJOR` thành `2` rồi chọn **Sketch → Export Compiled Binary**.
 
-## Cluster
-![](./Image/Cluster.jpg)
+### 3. Cài đặt & chạy trên Raspberry Pi 3 (Debian 13 Trixie)
+```bash
+git clone -b release_ver2 https://github.com/duydom03/HMI-Automotive.git
+cd HMI-Automotive
+bash scripts/setup_can0.sh 8000000   # đổi 16000000 nếu thạch anh MCP2515 là 16 MHz, sau đó reboot
+bash scripts/setup_rpi3.sh
+HMI_FULLSCREEN=1 FOTA_SERVER_URL=http://<LAPTOP_IP>:8000 /opt/hmi/current/Final_project
+```
 
-<p align="center">
-  Cluster
-</p>
-
-![](./Image/CLusterr.jpg)
-
-<p align="center">
-  Cluster1
-</p>
-
-## IVI
-![](./Image/IVI.jpg)
-
-<p align="center">
-  IVI
-</p>
-
-
-## Board
-![](./Image/Board.jpg)
-
-<p align="center">
-  Board
-</p>
-
-
+## Tài liệu & Báo cáo
+- Kế hoạch nâng cấp & danh sách task: [tasks/plan.md](tasks/plan.md), [tasks/todo.md](tasks/todo.md)
+- Báo cáo Đồ án tốt nghiệp (chuẩn VKU, đồng bộ `release_ver2`): [Report/Do_An_Tot_Nghiep_HMI_FOTA_v2.docx](Report/Do_An_Tot_Nghiep_HMI_FOTA_v2.docx)

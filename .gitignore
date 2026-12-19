@@ -4,5 +4,8 @@ graphify-out/
 App_QML/*.qm
 **/~$*.docx
 *.pro.user
+__pycache__/
+*.pyc
+
 
 
