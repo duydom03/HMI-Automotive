@@ -6,6 +6,8 @@ App_QML/*.qm
 *.pro.user
 __pycache__/
 *.pyc
+.pio/
+
 
 
 

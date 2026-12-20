@@ -1,3 +1,4 @@
+#include <Arduino.h>
 // ESP32 Automotive Cluster Node (TWAI CAN 500 kbps + CAN-OTA A/B Rollback)
 // Hardware: ESP32-WROOM-32E + SN65HVD230 (3.3V) on TX=GPIO26, RX=GPIO14
 // Arduino IDE Partition Scheme: "Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)" or "Default 4MB with spiffs (1.2MB APP/1.5MB SPIFFS)"
