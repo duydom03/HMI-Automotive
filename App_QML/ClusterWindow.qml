@@ -14,7 +14,7 @@ Window {
     readonly property bool isV2Theme: fotaManager.currentVersion.indexOf("2.") === 0
 
     Component.onCompleted: {
-        startGaugeAnimation()
+        bootSequence.start()
     }
     function startGaugeAnimation() {
         animFull.start()
@@ -27,6 +27,7 @@ Window {
         height: 520
         anchors.centerIn: parent
         scale: Math.min(windowCluster.width / 1280.0, windowCluster.height / 520.0)
+        opacity: 0.0
 
     Item {
         id: background
@@ -753,6 +754,70 @@ Window {
 
         // FOTA Update Notification & Progress Modal
         FotaDialog {}
+    }
+
+    // Startup splash screen ("READY TO RACE") -> cross-fades into main Cluster + gauge sweep
+    Rectangle {
+        id: startupSplash
+        anchors.fill: parent
+        color: "#000000"
+        z: 900
+        visible: true
+        opacity: 1.0
+
+        Column {
+            anchors.centerIn: parent
+            spacing: 14
+
+            Text {
+                id: readyText
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "READY TO RACE"
+                color: "#FFFFFF"
+                font.pixelSize: Math.max(28, Math.round(Math.min(windowCluster.width, windowCluster.height) * 0.09))
+                font.bold: true
+                font.letterSpacing: 10
+                opacity: 0.0
+                scale: 0.94
+            }
+
+            Rectangle {
+                id: readyAccentBar
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 0
+                height: 3
+                radius: 2
+                color: isV2Theme ? "#00E5FF" : "#FF6A00"
+                opacity: 0.0
+            }
+        }
+    }
+
+    SequentialAnimation {
+        id: bootSequence
+        running: false
+
+        // 1. Brighten "READY TO RACE" + expand accent bar
+        ParallelAnimation {
+            NumberAnimation { target: readyText; property: "opacity"; from: 0.0; to: 1.0; duration: 900; easing.type: Easing.OutCubic }
+            NumberAnimation { target: readyText; property: "scale"; from: 0.94; to: 1.0; duration: 900; easing.type: Easing.OutCubic }
+            NumberAnimation { target: readyAccentBar; property: "opacity"; from: 0.0; to: 1.0; duration: 700; easing.type: Easing.OutCubic }
+            NumberAnimation { target: readyAccentBar; property: "width"; from: 0; to: Math.min(windowCluster.width * 0.42, 420); duration: 900; easing.type: Easing.OutCubic }
+        }
+
+        // 2. Hold briefly so driver reads splash clearly
+        PauseAnimation { duration: 1000 }
+
+        // 3. Fade out splash and brighten main Cluster UI
+        ParallelAnimation {
+            NumberAnimation { target: startupSplash; property: "opacity"; from: 1.0; to: 0.0; duration: 600; easing.type: Easing.InOutQuad }
+            NumberAnimation { target: clusterStage; property: "opacity"; from: 0.0; to: 1.0; duration: 650; easing.type: Easing.OutCubic }
+        }
+
+        onStopped: {
+            startupSplash.visible = false
+            startGaugeAnimation()
+        }
     }
 }
 

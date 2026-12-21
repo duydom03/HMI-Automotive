@@ -16,7 +16,7 @@ app = FastAPI(title="Automotive HMI FOTA Server")
 
 DEFAULT_MANIFEST = {
     "version": "1.0.0",
-    "release_notes": "Phiên bản khởi đầu v1.0.0",
+    "release_notes": "Initial release v1.0.0",
     "rpi_app": {"url": "", "sha256": ""},
     "esp32_firmware": {"url": "", "size": 0, "sha256": ""},
 }
@@ -51,26 +51,26 @@ def save_upload_and_sha256(upload: UploadFile, dest: Path) -> tuple[int, str]:
 def index():
     cur = load_manifest()
     return f"""<!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><title>FOTA Server</title>
+<html lang="en"><head><meta charset="utf-8"><title>FOTA Server</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:640px;margin:40px auto;padding:0 16px;background:#0f1419;color:#e8eae9}}
 input,textarea,button{{width:100%;margin:6px 0 14px;padding:10px;border-radius:8px;border:1px solid #324354;background:#1a2530;color:#fff;box-sizing:border-box}}
 button{{background:#00b8d9;color:#081218;font-weight:700;cursor:pointer;border:none}}
 pre{{background:#1a2530;padding:12px;border-radius:8px;overflow:auto}}</style></head>
 <body>
 <h2>Automotive HMI FOTA Server</h2>
-<p>Phiên bản đang phát hành: <b>v{cur.get('version')}</b></p>
+<p>Published version: <b>v{cur.get('version')}</b></p>
 <form action="/api/upload" method="post" enctype="multipart/form-data">
-  <label>Phiên bản mới (vd: 2.0.0)</label>
+  <label>New Version (e.g. 2.0.0)</label>
   <input name="version" value="2.0.0" required />
-  <label>Ghi chú cập nhật (Release Notes)</label>
-  <textarea name="release_notes" rows="3">Nâng cấp giao diện Cluster Sport v2.0 và firmware ESP32 v2.0 qua CAN Bus</textarea>
-  <label>Gói ứng dụng Qt Raspberry Pi 3 (.tar.gz — tùy chọn)</label>
+  <label>Release Notes</label>
+  <textarea name="release_notes" rows="3">Upgrade Cluster UI to Sport v2.0 and ESP32 firmware v2.0 over CAN Bus</textarea>
+  <label>Raspberry Pi 3 Qt App Package (.tar.gz — optional)</label>
   <input type="file" name="rpi_file" />
-  <label>Firmware ESP32 (.bin — tùy chọn)</label>
+  <label>ESP32 Firmware (.bin — optional)</label>
   <input type="file" name="esp_file" />
-  <button type="submit">Upload & Phát hành FOTA</button>
+  <button type="submit">Upload &amp; Publish FOTA</button>
 </form>
-<h3>Manifest hiện tại (/api/version.json)</h3>
+<h3>Current Manifest (/api/version.json)</h3>
 <pre>{json.dumps(cur, indent=2, ensure_ascii=False)}</pre>
 </body></html>"""
 

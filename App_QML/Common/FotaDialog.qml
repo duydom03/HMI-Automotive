@@ -29,7 +29,7 @@ Rectangle {
 
             Text {
                 width: parent.width
-                text: "CẬP NHẬT PHẦN MỀM MỚI (FOTA)"
+                text: "FIRMWARE UPDATE AVAILABLE (FOTA)"
                 color: "#00D9FF"
                 font.pixelSize: 24
                 font.bold: true
@@ -38,7 +38,7 @@ Rectangle {
 
             Text {
                 width: parent.width
-                text: "Hiện tại: v" + fotaManager.currentVersion + "   →   Phiên bản mới: v" + fotaManager.availableVersion
+                text: "Current: v" + fotaManager.currentVersion + "   →   New: v" + fotaManager.availableVersion
                 color: "#FFFFFF"
                 font.pixelSize: 19
                 font.bold: true
@@ -49,7 +49,7 @@ Rectangle {
                 width: parent.width
                 text: fotaManager.releaseNotes.length > 0
                       ? fotaManager.releaseNotes
-                      : "Nâng cấp giao diện Cluster & firmware ESP32 qua CAN Bus (SHA-256 + Rollback)."
+                      : "Cluster UI & ESP32 firmware upgrade via CAN Bus (SHA-256 + Rollback)."
                 color: "#C8D6E5"
                 font.pixelSize: 15
                 wrapMode: Text.WordWrap
@@ -100,7 +100,7 @@ Rectangle {
                         border.width: 1
                     }
                     contentItem: Text {
-                        text: "Để sau (Giữ v" + fotaManager.currentVersion + ")"
+                        text: "Later (Keep v" + fotaManager.currentVersion + ")"
                         color: "#E8EAE9"
                         font.pixelSize: 16
                         font.bold: true
@@ -121,7 +121,7 @@ Rectangle {
                         color: btnUpdate.pressed ? "#0088AA" : "#00B8D9"
                     }
                     contentItem: Text {
-                        text: fotaManager.busy ? "Đang cập nhật..." : ("Cập nhật v" + fotaManager.availableVersion)
+                        text: fotaManager.busy ? "Updating..." : ("Update to v" + fotaManager.availableVersion)
                         color: "#081218"
                         font.pixelSize: 16
                         font.bold: true
