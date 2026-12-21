@@ -123,10 +123,40 @@ void FotaManager::declineUpdate()
     emit stateChanged();
 }
 
+void FotaManager::cancelUpdate()
+{
+    if (!m_busy || m_applyingRpi) return;
+    m_cancelled = true;
+
+    if (m_activeReply) {
+        m_activeReply->abort();
+        m_activeReply = nullptr;
+    }
+    if (m_espFlashing) {
+        m_canPaceTimer.stop();
+        m_canTimeoutTimer.stop();
+        m_espFlashing = false;
+        m_espWaitingEnd = false;
+        QByteArray abortPayload(8, 0);
+        abortPayload[0] = FOTA_CMD_ABORT;
+        if (m_can) m_can->sendRawFrame(CAN_ID_FOTA_CTRL, abortPayload);
+    }
+
+    m_busy = false;
+    m_updateReady = false;
+    m_progress = 0;
+    m_declinedVersion = m_availableVersion;
+    m_statusText = QStringLiteral("Update cancelled — keeping v%1").arg(m_currentVersion);
+    qDebug() << "[FOTA]" << m_statusText;
+    emit stateChanged();
+}
+
 void FotaManager::startUpdate()
 {
     if (m_busy || !m_updateReady) return;
     m_busy = true;
+    m_applyingRpi = false;
+    m_cancelled = false;
     m_progress = 5;
     m_statusText = QStringLiteral("Downloading update package v%1...").arg(m_availableVersion);
     emit stateChanged();
@@ -179,21 +209,33 @@ void FotaManager::downloadFile(const QString &relativeUrl, const QString &destPa
     req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("HMI-Automotive-FOTA/") + m_currentVersion);
     req.setTransferTimeout(60000);
     QNetworkReply *reply = m_nam.get(req);
+    m_activeReply = reply;
 
-    connect(reply, &QNetworkReply::readyRead, this, [reply, file, hasher]() {
+    connect(reply, &QNetworkReply::readyRead, this, [this, reply, file, hasher]() {
+        if (m_cancelled) return;
         const QByteArray chunk = reply->readAll();
         file->write(chunk);
         hasher->addData(chunk);
     });
 
     connect(reply, &QNetworkReply::downloadProgress, this, [this, progressStart, progressSpan](qint64 rx, qint64 total) {
+        if (m_cancelled) return;
         if (total > 0) {
             m_progress = progressStart + static_cast<int>((rx * progressSpan) / total);
             emit stateChanged();
         }
     });
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply, file, hasher, expectedSha256, onDone]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, file, hasher, destPath, expectedSha256, onDone]() {
+        if (m_activeReply == reply) m_activeReply = nullptr;
+        if (m_cancelled) {
+            file->close();
+            QFile::remove(destPath);
+            delete hasher;
+            reply->deleteLater();
+            file->deleteLater();
+            return;
+        }
         const QByteArray rem = reply->readAll();
         if (!rem.isEmpty()) {
             file->write(rem);
@@ -351,6 +393,7 @@ void FotaManager::applyRpiUpdate(const QString &rpiTarPath)
 #ifdef Q_OS_LINUX
     const QString script = qEnvironmentVariable("FOTA_APPLY_SCRIPT", QStringLiteral("/opt/hmi/apply_rpi_update.sh"));
     if (QFile::exists(script) && !rpiTarPath.isEmpty()) {
+        m_applyingRpi = true;
         m_statusText = QStringLiteral("Switching to v%1 and restarting...").arg(m_availableVersion);
         emit stateChanged();
         QProcess::startDetached(QStringLiteral("/bin/bash"), {script, rpiTarPath, m_availableVersion});
@@ -359,6 +402,7 @@ void FotaManager::applyRpiUpdate(const QString &rpiTarPath)
     }
 #endif
     m_busy = false;
+    m_applyingRpi = false;
     m_updateReady = false;
     m_progress = 100;
     m_statusText = QStringLiteral("Downloaded & verified SHA-256 for v%1!").arg(m_availableVersion);
@@ -368,6 +412,8 @@ void FotaManager::applyRpiUpdate(const QString &rpiTarPath)
 void FotaManager::failUpdate(const QString &reason)
 {
     m_busy = false;
+    m_applyingRpi = false;
+    m_cancelled = false;
     m_progress = 0;
     m_statusText = reason;
     qWarning() << "[FOTA]" << reason;

@@ -90,17 +90,20 @@ Rectangle {
                     id: btnDecline
                     width: 250
                     height: 54
-                    enabled: !fotaManager.busy
-                    onClicked: fotaManager.declineUpdate()
+                    enabled: !fotaManager.busy || fotaManager.canCancel
+                    opacity: enabled ? 1.0 : 0.4
+                    onClicked: fotaManager.busy ? fotaManager.cancelUpdate() : fotaManager.declineUpdate()
 
                     background: Rectangle {
                         radius: 10
-                        color: btnDecline.pressed ? "#3A4A5C" : "#263445"
-                        border.color: "#6C7A89"
+                        color: btnDecline.pressed
+                               ? (fotaManager.busy ? "#7A2020" : "#3A4A5C")
+                               : (fotaManager.busy ? "#4A1C1C" : "#263445")
+                        border.color: fotaManager.busy ? "#FF5252" : "#6C7A89"
                         border.width: 1
                     }
                     contentItem: Text {
-                        text: "Later (Keep v" + fotaManager.currentVersion + ")"
+                        text: fotaManager.busy ? "Cancel Update" : ("Later (Keep v" + fotaManager.currentVersion + ")")
                         color: "#E8EAE9"
                         font.pixelSize: 16
                         font.bold: true
@@ -114,6 +117,7 @@ Rectangle {
                     width: 250
                     height: 54
                     enabled: !fotaManager.busy
+                    opacity: enabled ? 1.0 : 0.6
                     onClicked: fotaManager.startUpdate()
 
                     background: Rectangle {

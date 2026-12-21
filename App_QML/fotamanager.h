@@ -2,6 +2,7 @@
 #define FOTAMANAGER_H
 
 #include <QObject>
+#include <QPointer>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QTimer>
@@ -17,6 +18,7 @@ class FotaManager : public QObject
     Q_PROPERTY(QString releaseNotes READ releaseNotes NOTIFY stateChanged)
     Q_PROPERTY(bool updateReady READ updateReady NOTIFY stateChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
+    Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged)
     Q_PROPERTY(int progress READ progress NOTIFY stateChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY stateChanged)
 
@@ -28,12 +30,14 @@ public:
     QString releaseNotes() const { return m_releaseNotes; }
     bool updateReady() const { return m_updateReady; }
     bool busy() const { return m_busy; }
+    bool canCancel() const { return m_busy && !m_applyingRpi; }
     int progress() const { return m_progress; }
     QString statusText() const { return m_statusText; }
 
     Q_INVOKABLE void checkNow(bool clearDeclined = false);
     Q_INVOKABLE void startUpdate();
     Q_INVOKABLE void declineUpdate();
+    Q_INVOKABLE void cancelUpdate();
 
 signals:
     void stateChanged();
@@ -70,8 +74,11 @@ private:
 
     bool m_updateReady = false;
     bool m_busy = false;
+    bool m_applyingRpi = false;
+    bool m_cancelled = false;
     int m_progress = 0;
     QString m_statusText;
+    QPointer<QNetworkReply> m_activeReply;
 
     // CAN-OTA sender state
     QByteArray m_espBin;
