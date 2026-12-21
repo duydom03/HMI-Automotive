@@ -1,5 +1,6 @@
 #include "fotamanager.h"
 #include "../common/can_protocol.h"
+#include <QCoreApplication>
 #include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -24,10 +25,14 @@ FotaManager::FotaManager(CanManager *canManager, QObject *parent)
         connect(m_can, &CanManager::fotaResponseReceived, this, &FotaManager::onCanFotaResponse);
     }
 
+    m_canPaceTimer.setInterval(2); // 2ms pacing prevents MCP2515 SocketCAN ENOBUFS (txqueuelen=10)
+    connect(&m_canPaceTimer, &QTimer::timeout, this, &FotaManager::sendNextEsp32Chunk);
+
     m_canTimeoutTimer.setSingleShot(true);
-    m_canTimeoutTimer.setInterval(3000);
+    m_canTimeoutTimer.setInterval(4000);
     connect(&m_canTimeoutTimer, &QTimer::timeout, this, [this]() {
         if (!m_espFlashing) return;
+        m_canPaceTimer.stop();
         if (++m_espRetries <= 3 && !m_espWaitingEnd) {
             qWarning() << "[FOTA] CAN block timeout, retrying block" << m_espBlockIdx;
             sendNextEsp32Block();
@@ -41,9 +46,9 @@ FotaManager::FotaManager(CanManager *canManager, QObject *parent)
     });
 
     m_pollTimer.setInterval(10000);
-    connect(&m_pollTimer, &QTimer::timeout, this, &FotaManager::checkNow);
+    connect(&m_pollTimer, &QTimer::timeout, this, [this]() { checkNow(false); });
     m_pollTimer.start();
-    QTimer::singleShot(2500, this, &FotaManager::checkNow);
+    QTimer::singleShot(2500, this, [this]() { checkNow(false); });
 }
 
 bool FotaManager::isNewerVersion(const QString &remote, const QString &local)
@@ -51,10 +56,12 @@ bool FotaManager::isNewerVersion(const QString &remote, const QString &local)
     return QVersionNumber::fromString(remote) > QVersionNumber::fromString(local);
 }
 
-void FotaManager::checkNow()
+void FotaManager::checkNow(bool clearDeclined)
 {
     if (m_busy)
         return;
+    if (clearDeclined)
+        m_declinedVersion.clear();
 
     QNetworkRequest req(QUrl(m_serverUrl + QStringLiteral("/api/version.json")));
     req.setTransferTimeout(4000);
@@ -247,24 +254,41 @@ void FotaManager::sendNextEsp32Block()
         return;
     }
 
-    const int blockLen = qMin(FOTA_BLOCK_SIZE, m_espBin.size() - m_espOffset);
+    m_espBlockLen = qMin(FOTA_BLOCK_SIZE, m_espBin.size() - m_espOffset);
     const auto *blockPtr = reinterpret_cast<const uint8_t *>(m_espBin.constData() + m_espOffset);
-    const uint32_t blockCrc = can_crc32_update(0, blockPtr, blockLen);
+    m_espBlockCrc = can_crc32_update(0, blockPtr, m_espBlockLen);
+    m_espChunkOffset = 0;
+    m_espChunkSeq = 0;
+    m_canPaceTimer.start();
+}
 
-    quint16 chunkSeq = 0;
-    for (int i = 0; i < blockLen; i += FOTA_CHUNK_PAYLOAD) {
-        const int n = qMin(FOTA_CHUNK_PAYLOAD, blockLen - i);
-        QByteArray frame(2 + n, 0);
-        auto *fp = reinterpret_cast<uint8_t *>(frame.data());
-        can_put_u16_le(&fp[0], chunkSeq++);
-        memcpy(&fp[2], blockPtr + i, n);
-        m_can->sendRawFrame(CAN_ID_FOTA_DATA, frame);
+void FotaManager::sendNextEsp32Chunk()
+{
+    if (!m_espFlashing || !m_can) {
+        m_canPaceTimer.stop();
+        return;
     }
 
+    if (m_espChunkOffset < m_espBlockLen) {
+        const auto *blockPtr = reinterpret_cast<const uint8_t *>(m_espBin.constData() + m_espOffset);
+        const int n = qMin(FOTA_CHUNK_PAYLOAD, m_espBlockLen - m_espChunkOffset);
+        QByteArray frame(2 + n, 0);
+        auto *fp = reinterpret_cast<uint8_t *>(frame.data());
+        can_put_u16_le(&fp[0], m_espChunkSeq);
+        memcpy(&fp[2], blockPtr + m_espChunkOffset, n);
+        if (!m_can->sendRawFrame(CAN_ID_FOTA_DATA, frame)) {
+            return; // TX queue busy, retry this exact chunk on next 2ms tick
+        }
+        m_espChunkSeq++;
+        m_espChunkOffset += n;
+        return;
+    }
+
+    m_canPaceTimer.stop();
     QByteArray crcPayload(8, 0);
     auto *cp = reinterpret_cast<uint8_t *>(crcPayload.data());
     cp[0] = FOTA_CMD_BLOCK_CRC;
-    can_put_u32_le(&cp[1], blockCrc);
+    can_put_u32_le(&cp[1], m_espBlockCrc);
     m_can->sendRawFrame(CAN_ID_FOTA_CTRL, crcPayload);
     m_canTimeoutTimer.start();
 }
@@ -315,6 +339,7 @@ void FotaManager::applyRpiUpdate(const QString &rpiTarPath)
         m_statusText = QStringLiteral("Đang chuyển sang v%1 và khởi động lại...").arg(m_availableVersion);
         emit stateChanged();
         QProcess::startDetached(QStringLiteral("/bin/bash"), {script, rpiTarPath, m_availableVersion});
+        QTimer::singleShot(400, qApp, &QCoreApplication::quit);
         return;
     }
 #endif

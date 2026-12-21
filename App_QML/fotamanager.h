@@ -31,7 +31,7 @@ public:
     int progress() const { return m_progress; }
     QString statusText() const { return m_statusText; }
 
-    Q_INVOKABLE void checkNow();
+    Q_INVOKABLE void checkNow(bool clearDeclined = false);
     Q_INVOKABLE void startUpdate();
     Q_INVOKABLE void declineUpdate();
 
@@ -49,6 +49,7 @@ private:
                       std::function<void(bool, const QString &)> onDone);
     void startEsp32CanFlash(const QString &binPath, const QString &rpiTarPath);
     void sendNextEsp32Block();
+    void sendNextEsp32Chunk();
     void applyRpiUpdate(const QString &rpiTarPath);
     void failUpdate(const QString &reason);
 
@@ -76,11 +77,16 @@ private:
     QByteArray m_espBin;
     QString m_pendingRpiTar;
     int m_espOffset = 0;
+    int m_espBlockLen = 0;
+    int m_espChunkOffset = 0;
+    quint16 m_espChunkSeq = 0;
+    quint32 m_espBlockCrc = 0;
     quint16 m_espBlockIdx = 0;
     int m_espRetries = 0;
     quint32 m_espFullCrc = 0;
     bool m_espFlashing = false;
     bool m_espWaitingEnd = false;
+    QTimer m_canPaceTimer;
     QTimer m_canTimeoutTimer;
 };
 

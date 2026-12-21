@@ -33,6 +33,10 @@ if systemctl list-unit-files | grep -q "^${SERVICE_NAME}"; then
     fi
     exit 1
   fi
+else
+  # Manual / VNC session launch: wait for old v1 process to exit, then launch new v2 directly
+  sleep 1
+  nohup "${CURRENT_LINK}/Final_project" >/tmp/hmi_v2.log 2>&1 &
 fi
 
 echo "[FOTA-RPi] Successfully switched to v${NEW_VER}"

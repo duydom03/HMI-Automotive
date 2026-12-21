@@ -747,7 +747,7 @@ Window {
 
             MouseArea {
                 anchors.fill: parent
-                onClicked: fotaManager.checkNow()
+                onClicked: fotaManager.checkNow(true)
             }
         }
 

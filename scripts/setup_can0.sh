@@ -16,6 +16,7 @@ fi
 # Bring up can0 immediately if driver is already loaded
 if ip link show can0 >/dev/null 2>&1; then
   sudo ip link set can0 down || true
+  sudo ip link set can0 txqueuelen 1000
   sudo ip link set can0 up type can bitrate 500000 restart-ms 100
   ip -details link show can0
 else
