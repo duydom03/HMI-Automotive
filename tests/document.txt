@@ -1,0 +1,266 @@
+================================================================================
+HƯỚNG DẪN CHẠY VÀ KIỂM THỬ HỆ THỐNG AUTOMOTIVE CLUSTER + FOTA (release_ver2)
+================================================================================
+Đề tài : Design and Implementation of an Automotive Display System with
+         Integrated Firmware Over-The-Air (FOTA) Updates
+Nhánh  : release_ver2
+Môi trường đã kiểm chứng:
+  - Laptop (Windows) : FOTA Server (FastAPI, Python 3.12), PlatformIO (VS Code)
+  - Raspberry Pi 3   : Debian GNU/Linux 13 (trixie) aarch64, Qt 6.8.2, SocketCAN
+  - ESP32-WROOM-32E  : Arduino-ESP32 (TWAI + Update.h + esp_ota_ops.h, min_spiffs)
+
+Mục lục:
+  1. Kiểm tra phần cứng & sơ đồ đấu nối trước khi cấp nguồn
+  2. Chạy Unit Test tự động trên Laptop (CAN Protocol & FOTA Server)
+  3. Build & Nạp firmware ESP32 bằng PlatformIO (v1 nạp, v2 chỉ build)
+  4. Cấu hình & Kiểm thử CAN Bus trên Raspberry Pi 3
+  5. Build, Cài đặt & Chạy Cluster HMI v1.0.0 trên Raspberry Pi 3
+  6. Chạy FOTA Server & Kiểm thử 4 kịch bản cập nhật (v1.0.0 -> v2.0.0)
+  7. Xử lý các lỗi thường gặp (Troubleshooting)
+
+================================================================================
+1. KIỂM TRA PHẦN CỨNG & ĐẤU NỐI TRƯỚC KHI CẤP NGUỒN
+================================================================================
+1.1. Raspberry Pi 3 <-> Module MCP2515 (TJA1050, thạch anh 8 MHz, SPI0)
+  - VCC  -> Pin 2 hoặc 4 (5V) [TJA1050 cần 5V; nếu dùng phiên bản sửa nguồn logic
+            riêng 3.3V cho MCP2515 thì cấp đúng theo mạch đã chỉnh]
+  - GND  -> Pin 6 (GND)
+  - CS   -> Pin 24 (GPIO8 / SPI0_CE0)
+  - SI   -> Pin 19 (GPIO10 / SPI0_MOSI)
+  - SO   -> Pin 21 (GPIO9 / SPI0_MISO)
+  - SCK  -> Pin 23 (GPIO11 / SPI0_SCLK)
+  - INT  -> Pin 22 (GPIO25)
+
+1.2. ESP32-WROOM-32E <-> Module SN65HVD230 (3.3V)
+  - GPIO26 (TWAI_TX) -> CTX (TXD) của SN65HVD230
+  - GPIO14 (TWAI_RX) -> CRX (RXD) của SN65HVD230
+  - 3V3              -> VCC của SN65HVD230 (TUYỆT ĐỐI KHÔNG CẤP 5V)
+  - GND              -> GND của SN65HVD230
+
+1.3. Đường truyền CAN Bus & Nguồn (QUAN TRỌNG)
+  - CANH (MCP2515) <-> CANH (SN65HVD230)
+  - CANL (MCP2515) <-> CANL (SN65HVD230)
+  - Điện trở đầu cuối 120 Ohm kẹp giữa CANH và CANL (kiểm tra jumper J1 trên
+    module MCP2515 nếu module đã gắn sẵn điện trở 120 Ohm).
+  - Nối CHUNG GND giữa Raspberry Pi 3, MCP2515, SN65HVD230 và ESP32.
+  - Nguồn ESP32: Mạch PCB tự thiết kế không có IC hạ áp 5V->3.3V trên board,
+    nên cần cấp nguồn 3.3V ổn định >= 500 mA (dùng mạch hạ áp AMS1117-3.3 hoặc
+    nguồn 3.3V rời). KHÔNG lấy chân 3.3V của RPi 3 hay chân 3.3V yếu của CP2102
+    để nuôi đồng thời ESP32 + SN65HVD230 + DHT22 (dễ sụt áp/brownout khi ghi
+    Flash FOTA hoặc phát CAN).
+
+================================================================================
+2. CHẠY UNIT TEST TỰ ĐỘNG TRÊN LAPTOP
+================================================================================
+Mở PowerShell tại thư mục gốc dự án (d:\University\Graduate\HMI-Automotive):
+
+2.1. Test giao thức CAN & CRC32 IEEE (C++)
+  g++ -std=c++17 -Wall -Wextra -Werror tests/test_can_protocol.cpp -o tests/test_can_protocol.exe
+  .\tests\test_can_protocol.exe
+
+  Kết quả đạt yêu cầu:
+    ALL CAN PROTOCOL TESTS PASSED (CRC32=0xCBF43926)
+
+2.2. Test API FOTA Server (Python)
+  pip install -r fota_server/requirements.txt
+  python fota_server/test_server.py
+
+  Kết quả đạt yêu cầu:
+    FOTA SERVER TESTS PASSED
+
+================================================================================
+3. BUILD & NẠP FIRMWARE ESP32 (PLATFORMIO TRÊN VS CODE)
+================================================================================
+Thư mục dự án ESP32: PF_ESP32/esp32_can_fota/
+Cấu hình sẵn trong platformio.ini:
+  - upload_port = COM6, upload_speed = 115200, monitor_speed = 115200
+  - board_build.partitions = min_spiffs.csv (có 2 phân vùng OTA ota_0 / ota_1)
+  - 2 môi trường: esp32_v1 (v1.0) và esp32_v2 (v2.0)
+
+Lưu ý nếu đổi cổng USB: kiểm tra cổng COM của CP2102 trong Device Manager và
+cập nhật upload_port / monitor_port trong PF_ESP32/esp32_can_fota/platformio.ini.
+
+3.1. Nạp bản v1.0 xuống ESP32
+  - Trong VS Code -> biểu tượng PlatformIO (con kiến) -> PROJECT TASKS
+    -> esp32_v1 -> General -> Upload.
+  - Nếu dùng mạch nạp CP2102 không có tự động reset (DTR/RTS), khi terminal
+    hiện "Connecting.....":
+      1. Nhấn giữ nút BOOT (GPIO0).
+      2. Nhấn rồi thả nhanh nút EN (RESET).
+      3. Thả nút BOOT -> chờ nạp xong 100%.
+      4. Nhấn EN một lần để ESP32 khởi động vào chương trình.
+
+3.2. Kiểm tra log ESP32 qua Serial Monitor (115200 baud)
+  - PlatformIO -> esp32_v1 -> General -> Monitor.
+  - Phải thấy thông báo khởi động FW v1.0 và TWAI CAN 500 kbps OK.
+  - Đóng Serial Monitor trước khi rút CP2102 hoặc chuyển sang cấp nguồn rời.
+
+3.3. Build bản v2.0 (CHỈ BUILD, KHÔNG UPLOAD)
+  - PlatformIO -> esp32_v2 -> General -> Build.
+  - File nhị phân tạo ra nằm tại:
+      PF_ESP32/esp32_can_fota/.pio/build/esp32_v2/firmware.bin
+  - File này sẽ được upload lên FOTA Server ở Bước 6 để nạp qua CAN Bus.
+
+================================================================================
+4. CẤU HÌNH & KIỂM THỬ CAN BUS TRÊN RASPBERRY PI 3
+================================================================================
+SSH hoặc mở Terminal (trực tiếp / RealVNC) trên Raspberry Pi 3:
+
+4.1. Lấy mã nguồn nhánh release_ver2
+  cd ~
+  git clone -b release_ver2 https://github.com/duydom03/HMI-Automotive.git
+  # (Nếu đã clone sẵn thì chạy: cd ~/HMI-Automotive && git pull origin release_ver2)
+
+4.2. Kích hoạt overlay MCP2515 & bật giao diện can0 @ 500 kbps
+  bash ~/HMI-Automotive/scripts/setup_can0.sh 8000000
+  # (Đổi 8000000 thành 16000000 nếu thạch anh trên mạch MCP2515 ghi 16.000 MHz)
+
+  Nếu lần đầu chạy script báo "Please reboot Raspberry Pi 3":
+    sudo reboot
+  Sau khi khởi động lại, chạy lại lệnh bật can0:
+    bash ~/HMI-Automotive/scripts/setup_can0.sh 8000000
+
+4.3. Kiểm tra trạng thái can0 và khung dữ liệu từ ESP32
+  ip -details link show can0
+  -> Đạt yêu cầu: state UP, can state ERROR-ACTIVE, bitrate 500000, qlen 1000.
+
+  candump can0
+  -> Đạt yêu cầu: Liên tục nhận được khung ID 101 (8 byte) và 102 (6 byte)
+     mỗi 100 ms từ ESP32. Nhấn Ctrl+C để dừng.
+
+  (Nếu candump im lặng: dừng tại đây và xem Mục 7.5 trước khi chạy Qt/FOTA.)
+
+================================================================================
+5. BUILD, CÀI ĐẶT & CHẠY CLUSTER HMI v1.0.0 TRÊN RASPBERRY PI 3
+================================================================================
+5.1. Cài đặt Qt 6.8.2 + build & triển khai v1.0.0 vào /opt/hmi
+  cd ~/HMI-Automotive
+  bash scripts/setup_rpi3.sh
+  sudo chown -R pi:pi /opt/hmi
+
+  Lưu ý: Lệnh chown -R pi:pi /opt/hmi là BẮT BUỘC để ứng dụng HMI (chạy dưới
+  quyền user pi) có thể giải nén v2.0.0 và đổi symlink /opt/hmi/current khi FOTA.
+
+5.2. Chạy thử Cluster HMI v1.0.0 (trên màn 7 inch hoặc RealVNC)
+  Thay <IP_LAPTOP> bằng địa chỉ IP Wi-Fi của Laptop (kiểm tra bằng `ipconfig`,
+  ví dụ 192.168.1.9):
+
+  FOTA_SERVER_URL=http://<IP_LAPTOP>:8000 /opt/hmi/current/Final_project
+  # (Thêm HMI_FULLSCREEN=1 ở đầu lệnh nếu chạy toàn màn hình trên màn 7 inch)
+
+5.3. Checklist kiểm thử chức năng Cluster v1.0.0
+  [ ] Góc dưới bên trái hiển thị badge: "HMI v1.0.0 | ECU v1.0 | CAN OK"
+  [ ] Giao diện v1.0.0: chế độ "Eco", tông màu Trắng -> Cam.
+  [ ] Xoay 3 biến trở (Speed / RPM / Fuel) -> kim đồng hồ & thanh Fuel thay đổi
+      mượt, không giật, không đứng hình.
+  [ ] Nhấn 8 nút vật lý -> 7 đèn bật/tắt sáng liên tục (parking, lighthigh,
+      lightdown, abs, seatbelt, handbrake, temperature) và 3 đèn nhấp nháy
+      (turnleft, turnright, battery). Nhấn 1 lần bật, nhấn lần nữa tắt.
+
+5.4. Build gói cập nhật Cluster v2.0.0 (hmi_v2.tar.gz) trên Raspberry Pi 3
+  mkdir -p ~/HMI-Automotive/build-rpi3-v2
+  cd ~/HMI-Automotive/build-rpi3-v2
+  qmake6 ~/HMI-Automotive/App_QML/Final_project.pro "DEFINES+=HMI_APP_VERSION=2.0.0"
+  make -j2
+  tar -czf hmi_v2.tar.gz Final_project
+
+  Copy gói hmi_v2.tar.gz từ RPi 3 về Laptop (chạy trên PowerShell của Laptop,
+  thay <IP_PI> bằng IP của RPi 3, ví dụ 192.168.1.15):
+    scp pi@<IP_PI>:~/HMI-Automotive/build-rpi3-v2/hmi_v2.tar.gz d:\University\Graduate\HMI-Automotive\
+
+================================================================================
+6. CHẠY FOTA SERVER & KIỂM THỬ 4 KỊCH BẢN FOTA
+================================================================================
+6.1. Mở tường lửa Windows cho cổng 8000 (chỉ cần làm 1 lần, PowerShell Admin)
+  New-NetFirewallRule -DisplayName "FOTA Server 8000" -Direction Inbound `
+    -Protocol TCP -LocalPort 8000 -Action Allow
+  # Nếu trước đó Windows tạo rule Block cho python.exe trên mạng Public, gỡ bỏ:
+  Remove-NetFirewallRule -DisplayName "Python" -Direction Inbound -Action Block
+
+6.2. Khởi chạy FOTA Server trên Laptop
+  cd d:\University\Graduate\HMI-Automotive
+  uvicorn main:app --app-dir fota_server --host 0.0.0.0 --port 8000
+
+  Kiểm tra kết nối từ Raspberry Pi 3 (chạy trên terminal của Pi):
+    curl http://<IP_LAPTOP>:8000/api/version.json
+  -> Phải trả về JSON manifest (không bị timeout).
+
+6.3. Upload gói phát hành v2.0.0
+  - Mở trình duyệt trên Laptop truy cập: http://localhost:8000
+  - Nhập:
+      + Phiên bản mới : 2.0.0
+      + Ghi chú       : Nang cap giao dien Cluster Sport v2.0 va firmware ESP32 v2.0
+      + Gói Qt RPi 3  : chọn file hmi_v2.tar.gz (tạo ở Bước 5.4)
+      + Firmware ESP32: chọn file PF_ESP32\esp32_can_fota\.pio\build\esp32_v2\firmware.bin
+  - Nhấn "Upload & Phát hành FOTA" -> trình duyệt trả về {"ok": true, "manifest": ...}.
+
+6.4. Thực hiện 4 kịch bản kiểm thử FOTA trên Cluster
+  Kịch bản 1 - Từ chối cập nhật (giữ v1.0.0):
+    1. Chờ tối đa 10 giây, Popup "CẬP NHẬT PHẦN MỀM MỚI (FOTA)" tự bật trên Cluster.
+    2. Nhấn "Để sau (Giữ v1.0.0)".
+    3. Kết quả đạt: Popup đóng, hệ thống giữ nguyên v1.0.0, không tự bật lại
+       phiền người lái cho bản 2.0.0; badge đổi sang "Cập nhật v2.0.0" (màu xanh).
+
+  Kịch bản 2 - Đồng ý cập nhật Dual-target (v1.0.0 -> v2.0.0):
+    1. Chạm/click vào badge "Cập nhật v2.0.0" ở góc dưới bên trái để mở lại Popup.
+    2. Nhấn "Cập nhật v2.0.0".
+    3. Theo dõi thanh tiến độ:
+       - Tải & kiểm tra SHA-256 của firmware.bin và hmi_v2.tar.gz.
+       - Nạp ESP32 qua CAN Bus (0x300/0x301/0x302, block 256 byte + CRC32).
+       - ESP32 reboot sang phân vùng OTA mới và tự xác nhận valid.
+       - RPi 3 giải nén v2.0.0, đổi symlink /opt/hmi/current -> /opt/hmi/v2.0.0
+         và tự khởi động lại ứng dụng Cluster.
+    4. Kết quả đạt:
+       - Giao diện đổi sang Sport v2 (tông màu Cyan -> Đỏ).
+       - Badge hiển thị: "HMI v2.0.0 | ECU v2.0 | CAN OK".
+       - Ngưỡng cảnh báo ESP32 tăng lên 35 độ C và nhiên liệu 25%.
+
+  Kịch bản 3 - Kiểm thử sai SHA-256 (an toàn toàn vẹn dữ liệu):
+    - Chỉnh sửa 1 ký tự trong trường sha256 của fota_server/version.json,
+      bấm cập nhật -> Cluster báo lỗi xác thực SHA-256 và giữ nguyên bản hiện tại.
+    - Khôi phục lại manifest đúng sau khi test.
+
+  Kịch bản 4 - Kiểm thử đứt dây CAN / lỗi truyền giữa chừng (an toàn giữ v1.0.0):
+    - Đang ở v1.0.0, bấm "Cập nhật v2.0.0" rồi rút tạm dây CANH hoặc CANL.
+    - Kết quả đạt: FotaManager thử lại tối đa 3 lần cho block lỗi, sau đó hủy
+      phiên FOTA, báo lỗi trên UI và giữ nguyên hoàn toàn v1.0.0 trên cả RPi 3
+      lẫn ESP32 (không brick thiết bị).
+
+6.5. Test nạp ESP32 qua CAN độc lập (không cần Qt UI, dùng để debug CAN)
+  Copy firmware.bin lên RPi 3 và chạy:
+    python3 ~/HMI-Automotive/scripts/can_flash_test.py ~/firmware.bin can0
+
+================================================================================
+7. XỬ LÝ CÁC LỖI THƯỜNG GẶP (TROUBLESHOOTING)
+================================================================================
+7.1. PlatformIO báo "Failed to connect to ESP32: No serial data received"
+  - Kiểm tra đúng cổng COM6 của CP2102 (không chọn nhầm COM Bluetooth).
+  - Kiểm tra dây TX <-> RX chéo nhau và GND chung với CP2102.
+  - Thao tác đúng thứ tự nút BOOT + EN khi thấy "Connecting.....".
+  - Thử tháo tạm dây nối GPIO14/GPIO26 hoặc rút nguồn ngoài nếu xung đột.
+
+7.2. Pi không gọi được `curl http://<IP_LAPTOP>:8000/api/version.json`
+  - Kiểm tra Laptop và RPi 3 đang cùng mạng Wi-Fi (192.168.1.x).
+  - Kiểm tra Windows Firewall có rule Block chặn `python.exe` ở mạng Public
+    (chạy lệnh ở Mục 6.1 bằng PowerShell Run as Administrator).
+
+7.3. Log Qt báo `[CAN] Device error: "No buffer space available"` (ENOBUFS)
+  - Chạy lại `bash ~/HMI-Automotive/scripts/setup_can0.sh 8000000` để chắc chắn
+    `txqueuelen` của `can0` đạt `1000` (kiểm tra bằng `ip link show can0`).
+  - Đảm bảo đã `git pull origin release_ver2` và build lại ứng dụng (đã có
+    timer giãn khung 2 ms trong `fotamanager.cpp`).
+
+7.4. Cập nhật xong ESP32 nhưng RPi 3 không chuyển sang v2.0.0
+  - Do thư mục `/opt/hmi` thuộc quyền `root:root`. Chạy:
+      sudo chown -R pi:pi /opt/hmi
+
+7.5. `candump can0` im lặng / `[FOTA] CAN block timeout, retrying block 0`
+  - Kiểm tra nguồn 3.3V cấp cho ESP32 + SN65HVD230 (đo bằng đồng hồ phải đạt
+    3.25–3.35V ổn định, không sụt áp).
+  - Kiểm tra chân CANH-CANH, CANL-CANL (không đảo chéo), GND chung và điện trở
+    120 Ohm giữa CANH-CANL (đo điện trở khi ngắt nguồn khoảng 60–120 Ohm).
+  - Kiểm tra thạch anh trên mạch MCP2515 là 8 MHz hay 16 MHz để truyền đúng
+    tham số cho `setup_can0.sh` (8000000 hoặc 16000000) và reboot Pi.
+  - Mở Serial Monitor ESP32 xem TWAI có báo lỗi TX/RX hoặc ESP32 có bị reboot
+    liên tục do Brownout Detector hay không.
+================================================================================
