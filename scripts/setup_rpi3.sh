@@ -13,7 +13,7 @@ REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="${REPO_DIR}/build-rpi3-v1"
 mkdir -p "${BUILD_DIR}"
 cd "${BUILD_DIR}"
-qmake6 "${REPO_DIR}/App_QML/Final_project.pro" "DEFINES+=HMI_APP_VERSION=\\\"1.0.0\\\""
+qmake6 "${REPO_DIR}/App_QML/Final_project.pro" "DEFINES+=HMI_APP_VERSION=1.0.0"
 make -j2
 
 # Deploy A/B directory layout under /opt/hmi

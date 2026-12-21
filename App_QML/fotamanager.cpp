@@ -8,15 +8,17 @@
 #include <QVersionNumber>
 #include <QDebug>
 
+#define HMI_STR_HELPER(x) #x
+#define HMI_STR(x) HMI_STR_HELPER(x)
 #ifndef HMI_APP_VERSION
-#define HMI_APP_VERSION "1.0.0"
+#define HMI_APP_VERSION 1.0.0
 #endif
 
 FotaManager::FotaManager(CanManager *canManager, QObject *parent)
     : QObject(parent),
       m_can(canManager),
       m_serverUrl(qEnvironmentVariable("FOTA_SERVER_URL", QStringLiteral("http://192.168.1.100:8000"))),
-      m_currentVersion(QStringLiteral(HMI_APP_VERSION))
+      m_currentVersion(QString::fromLatin1(HMI_STR(HMI_APP_VERSION)).remove(QLatin1Char('"')))
 {
     if (m_can) {
         connect(m_can, &CanManager::fotaResponseReceived, this, &FotaManager::onCanFotaResponse);
