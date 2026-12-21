@@ -18,7 +18,8 @@
 FotaManager::FotaManager(CanManager *canManager, QObject *parent)
     : QObject(parent),
       m_can(canManager),
-      m_serverUrl(qEnvironmentVariable("FOTA_SERVER_URL", QStringLiteral("http://192.168.1.100:8000"))),
+      m_serverUrl(qEnvironmentVariable("FOTA_SERVER_URL",
+                                       QStringLiteral("https://github.com/duydom03/HMI-Automotive/releases/latest/download/version.json"))),
       m_currentVersion(QString::fromLatin1(HMI_STR(HMI_APP_VERSION)).remove(QLatin1Char('"')))
 {
     if (m_can) {
@@ -41,7 +42,7 @@ FotaManager::FotaManager(CanManager *canManager, QObject *parent)
             abortPayload[0] = FOTA_CMD_ABORT;
             if (m_can) m_can->sendRawFrame(CAN_ID_FOTA_CTRL, abortPayload);
             m_espFlashing = false;
-            failUpdate(QStringLiteral("Lỗi timeout CAN khi nạp ESP32 — giữ nguyên v%1").arg(m_currentVersion));
+            failUpdate(QStringLiteral("CAN timeout while flashing ESP32 — keeping v%1").arg(m_currentVersion));
         }
     });
 
@@ -63,8 +64,14 @@ void FotaManager::checkNow(bool clearDeclined)
     if (clearDeclined)
         m_declinedVersion.clear();
 
-    QNetworkRequest req(QUrl(m_serverUrl + QStringLiteral("/api/version.json")));
-    req.setTransferTimeout(4000);
+    const QUrl manifestUrl = m_serverUrl.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive)
+                                 ? QUrl(m_serverUrl)
+                                 : QUrl(m_serverUrl + QStringLiteral("/api/version.json"));
+    QNetworkRequest req(manifestUrl);
+    // GitHub Releases uses HTTPS 302 redirects to objects.githubusercontent.com
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("HMI-Automotive-FOTA/") + m_currentVersion);
+    req.setTransferTimeout(8000);
     QNetworkReply *reply = m_nam.get(req);
     connect(reply, &QNetworkReply::finished, this, &FotaManager::onManifestReply);
 }
@@ -99,7 +106,7 @@ void FotaManager::onManifestReply()
 
     m_updateReady = true;
     m_progress = 0;
-    m_statusText = QStringLiteral("Phiên bản mới v%1 sẵn sàng cài đặt").arg(m_availableVersion);
+    m_statusText = QStringLiteral("Version v%1 is ready to install").arg(m_availableVersion);
     emit stateChanged();
 }
 
@@ -108,7 +115,7 @@ void FotaManager::declineUpdate()
     if (m_busy) return;
     m_declinedVersion = m_availableVersion;
     m_updateReady = false;
-    m_statusText = QStringLiteral("Đã bỏ qua — tiếp tục dùng v%1").arg(m_currentVersion);
+    m_statusText = QStringLiteral("Skipped — continuing on v%1").arg(m_currentVersion);
     emit stateChanged();
 }
 
@@ -117,7 +124,7 @@ void FotaManager::startUpdate()
     if (m_busy || !m_updateReady) return;
     m_busy = true;
     m_progress = 5;
-    m_statusText = QStringLiteral("Đang tải gói cập nhật v%1...").arg(m_availableVersion);
+    m_statusText = QStringLiteral("Downloading update package v%1...").arg(m_availableVersion);
     emit stateChanged();
 
     const QString tmpDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + QStringLiteral("/fota");
@@ -129,7 +136,7 @@ void FotaManager::startUpdate()
     auto afterRpiDownload = [this, espBinPath, rpiTarPath](bool ok, const QString &err) {
         if (!ok) { failUpdate(err); return; }
         if (!m_espUrl.isEmpty()) {
-            m_statusText = QStringLiteral("Đang tải firmware ESP32...");
+            m_statusText = QStringLiteral("Downloading ESP32 firmware...");
             emit stateChanged();
             downloadFile(m_espUrl, espBinPath, m_espSha256, 30, 20, [this, espBinPath, rpiTarPath](bool ok2, const QString &err2) {
                 if (!ok2) { failUpdate(err2); return; }
@@ -158,12 +165,16 @@ void FotaManager::downloadFile(const QString &relativeUrl, const QString &destPa
     auto *file = new QFile(destPath, this);
     if (!file->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         file->deleteLater();
-        onDone(false, QStringLiteral("Không thể ghi tệp tạm: ") + destPath);
+        onDone(false, QStringLiteral("Failed to write temporary file: ") + destPath);
         return;
     }
 
     auto *hasher = new QCryptographicHash(QCryptographicHash::Sha256);
-    QNetworkReply *reply = m_nam.get(QNetworkRequest(url));
+    QNetworkRequest req(url);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("HMI-Automotive-FOTA/") + m_currentVersion);
+    req.setTransferTimeout(60000);
+    QNetworkReply *reply = m_nam.get(req);
 
     connect(reply, &QNetworkReply::readyRead, this, [reply, file, hasher]() {
         const QByteArray chunk = reply->readAll();
@@ -193,11 +204,11 @@ void FotaManager::downloadFile(const QString &relativeUrl, const QString &destPa
         file->deleteLater();
 
         if (!netOk) {
-            onDone(false, QStringLiteral("Lỗi tải từ server: ") + netErr);
+            onDone(false, QStringLiteral("Server download error: ") + netErr);
             return;
         }
         if (!expectedSha256.isEmpty() && actualSha != expectedSha256) {
-            onDone(false, QStringLiteral("Sai mã SHA-256 — hủy cài đặt để bảo toàn v%1").arg(m_currentVersion));
+            onDone(false, QStringLiteral("SHA-256 mismatch — aborted to preserve v%1").arg(m_currentVersion));
             return;
         }
         onDone(true, QString());
@@ -214,7 +225,7 @@ void FotaManager::startEsp32CanFlash(const QString &binPath, const QString &rpiT
 
     QFile f(binPath);
     if (!f.open(QIODevice::ReadOnly)) {
-        failUpdate(QStringLiteral("Không đọc được firmware ESP32 đã tải"));
+        failUpdate(QStringLiteral("Failed to read downloaded ESP32 firmware"));
         return;
     }
 
@@ -227,7 +238,7 @@ void FotaManager::startEsp32CanFlash(const QString &binPath, const QString &rpiT
     m_espFlashing = true;
     m_espWaitingEnd = false;
 
-    m_statusText = QStringLiteral("Đang nạp firmware ESP32 qua CAN Bus...");
+    m_statusText = QStringLiteral("Flashing ESP32 firmware over CAN Bus...");
     m_progress = 50;
     emit stateChanged();
 
@@ -313,17 +324,17 @@ void FotaManager::onCanFotaResponse(quint8 status, quint16 seq, quint8 errCode)
             sendNextEsp32Block();
         } else {
             m_espFlashing = false;
-            failUpdate(QStringLiteral("Lỗi CRC32 quá 3 lần trên CAN — giữ nguyên v%1").arg(m_currentVersion));
+            failUpdate(QStringLiteral("CAN CRC32 failed 3 times — keeping v%1").arg(m_currentVersion));
         }
     } else if (status == FOTA_RESP_REBOOTING) {
         m_espFlashing = false;
         m_progress = 88;
-        m_statusText = QStringLiteral("ESP32 đã nâng cấp! Đang cập nhật Cluster RPi 3...");
+        m_statusText = QStringLiteral("ESP32 updated! Applying Raspberry Pi 3 Cluster update...");
         emit stateChanged();
         applyRpiUpdate(m_pendingRpiTar);
     } else {
         m_espFlashing = false;
-        failUpdate(QStringLiteral("ESP32 từ chối FOTA (mã %1) — giữ nguyên v%2").arg(errCode).arg(m_currentVersion));
+        failUpdate(QStringLiteral("ESP32 rejected FOTA (code %1) — keeping v%2").arg(errCode).arg(m_currentVersion));
     }
 }
 
@@ -336,7 +347,7 @@ void FotaManager::applyRpiUpdate(const QString &rpiTarPath)
 #ifdef Q_OS_LINUX
     const QString script = qEnvironmentVariable("FOTA_APPLY_SCRIPT", QStringLiteral("/opt/hmi/apply_rpi_update.sh"));
     if (QFile::exists(script) && !rpiTarPath.isEmpty()) {
-        m_statusText = QStringLiteral("Đang chuyển sang v%1 và khởi động lại...").arg(m_availableVersion);
+        m_statusText = QStringLiteral("Switching to v%1 and restarting...").arg(m_availableVersion);
         emit stateChanged();
         QProcess::startDetached(QStringLiteral("/bin/bash"), {script, rpiTarPath, m_availableVersion});
         QTimer::singleShot(400, qApp, &QCoreApplication::quit);
@@ -346,7 +357,7 @@ void FotaManager::applyRpiUpdate(const QString &rpiTarPath)
     m_busy = false;
     m_updateReady = false;
     m_progress = 100;
-    m_statusText = QStringLiteral("Đã tải & xác thực SHA-256 v%1 thành công!").arg(m_availableVersion);
+    m_statusText = QStringLiteral("Downloaded & verified SHA-256 for v%1!").arg(m_availableVersion);
     emit stateChanged();
 }
 

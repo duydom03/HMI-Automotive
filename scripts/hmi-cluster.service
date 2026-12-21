@@ -8,7 +8,7 @@ User=pi
 Environment=DISPLAY=:0
 Environment=HMI_FULLSCREEN=1
 Environment=CAN_INTERFACE=can0
-Environment=FOTA_SERVER_URL=http://192.168.1.100:8000
+Environment=FOTA_SERVER_URL=https://github.com/duydom03/HMI-Automotive/releases/latest/download/version.json
 ExecStart=/opt/hmi/current/Final_project
 Restart=on-failure
 RestartSec=2

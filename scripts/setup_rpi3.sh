@@ -7,7 +7,7 @@ sudo apt install -y \
   build-essential qmake6 qt6-base-dev qt6-declarative-dev \
   qt6-serialbus-dev qml6-module-qtquick-controls \
   qml6-module-qtquick-layouts qml6-module-qtquick-window \
-  libqt6svg6 can-utils python3-can
+  libqt6svg6 ca-certificates can-utils python3-can
 
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="${REPO_DIR}/build-rpi3-v1"
@@ -24,4 +24,5 @@ sudo chmod +x /opt/hmi/apply_rpi_update.sh /opt/hmi/v1.0.0/Final_project
 sudo ln -sfn /opt/hmi/v1.0.0 /opt/hmi/current
 
 echo "Installed HMI Cluster v1.0.0 at /opt/hmi/current/Final_project"
-echo "Run manually: HMI_FULLSCREEN=1 FOTA_SERVER_URL=http://<LAPTOP_IP>:8000 /opt/hmi/current/Final_project"
+echo "Run manually (GitHub Releases FOTA default): HMI_FULLSCREEN=1 /opt/hmi/current/Final_project"
+echo "Or override with LAN FOTA server: HMI_FULLSCREEN=1 FOTA_SERVER_URL=http://<LAPTOP_IP>:8000 /opt/hmi/current/Final_project"
