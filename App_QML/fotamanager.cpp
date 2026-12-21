@@ -48,8 +48,12 @@ FotaManager::FotaManager(CanManager *canManager, QObject *parent)
 
     m_pollTimer.setInterval(10000);
     connect(&m_pollTimer, &QTimer::timeout, this, [this]() { checkNow(false); });
-    m_pollTimer.start();
-    QTimer::singleShot(2500, this, [this]() { checkNow(false); });
+    // Manual-trigger by default so the update popup does not interrupt v1 demo;
+    // set FOTA_AUTO_POLL=1 to re-enable periodic background polling.
+    if (qEnvironmentVariableIntValue("FOTA_AUTO_POLL") == 1) {
+        m_pollTimer.start();
+        QTimer::singleShot(2500, this, [this]() { checkNow(false); });
+    }
 }
 
 bool FotaManager::isNewerVersion(const QString &remote, const QString &local)

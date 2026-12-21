@@ -44,11 +44,11 @@ def test_generates_dual_target_github_release_manifest():
         assert manifest["version"] == "2.0.0"
         assert manifest["release_notes"] == "Sport v2 UI and ESP32 v2.0"
         assert manifest["rpi_app"] == {
-            "url": "https://github.com/duydom03/HMI-Automotive/releases/download/v2.0.0/hmi_v2.tar.gz",
+            "url": "https://github.com/duydom03/HMI-Automotive/releases/latest/download/hmi_v2.tar.gz",
             "sha256": hashlib.sha256(rpi_bytes).hexdigest(),
         }
         assert manifest["esp32_firmware"] == {
-            "url": "https://github.com/duydom03/HMI-Automotive/releases/download/v2.0.0/firmware.bin",
+            "url": "https://github.com/duydom03/HMI-Automotive/releases/latest/download/firmware.bin",
             "size": len(esp_bytes),
             "sha256": hashlib.sha256(esp_bytes).hexdigest(),
         }

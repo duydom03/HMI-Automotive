@@ -723,32 +723,58 @@ Window {
             }
         }
 
-        // Version & CAN status pill (visible for FOTA v1 -> v2 verification)
-        Rectangle {
-            id: versionPill
+        // Version, CAN status & on-demand FOTA trigger pill
+        Row {
+            id: statusBarRow
             anchors.bottom: parent.bottom
             anchors.left: parent.left
             anchors.bottomMargin: 8
             anchors.leftMargin: 16
-            width: versionText.implicitWidth + 24
-            height: 26
-            radius: 13
-            color: isV2Theme ? "#CC004D66" : "#AA1A2530"
-            border.color: isV2Theme ? "#00E5FF" : "#4A6075"
-            border.width: 1
+            spacing: 10
 
-            Text {
-                id: versionText
-                anchors.centerIn: parent
-                text: "HMI v" + fotaManager.currentVersion + "  |  ECU v" + espData.ecuVersion + (canManager.connected ? "  |  CAN OK" : "  |  CAN OFF")
-                color: isV2Theme ? "#00E5FF" : "#C8D6E5"
-                font.pixelSize: 12
-                font.bold: true
+            Rectangle {
+                id: versionPill
+                width: versionText.implicitWidth + 24
+                height: 28
+                radius: 14
+                color: isV2Theme ? "#CC004D66" : "#AA1A2530"
+                border.color: isV2Theme ? "#00E5FF" : "#4A6075"
+                border.width: 1
+
+                Text {
+                    id: versionText
+                    anchors.centerIn: parent
+                    text: "HMI v" + fotaManager.currentVersion + "  |  ECU v" + espData.ecuVersion + (canManager.connected ? "  |  CAN OK" : "  |  CAN OFF")
+                    color: isV2Theme ? "#00E5FF" : "#C8D6E5"
+                    font.pixelSize: 12
+                    font.bold: true
+                }
             }
 
-            MouseArea {
-                anchors.fill: parent
-                onClicked: fotaManager.checkNow(true)
+            Rectangle {
+                id: checkUpdateBtn
+                width: checkUpdateText.implicitWidth + 24
+                height: 28
+                radius: 14
+                visible: !fotaManager.busy
+                color: checkUpdateMouse.pressed ? "#0088AA" : "#CC005B73"
+                border.color: "#00D9FF"
+                border.width: 1
+
+                Text {
+                    id: checkUpdateText
+                    anchors.centerIn: parent
+                    text: "Check Update"
+                    color: "#FFFFFF"
+                    font.pixelSize: 12
+                    font.bold: true
+                }
+
+                MouseArea {
+                    id: checkUpdateMouse
+                    anchors.fill: parent
+                    onClicked: fotaManager.checkNow(true)
+                }
             }
         }
 

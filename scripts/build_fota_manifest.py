@@ -43,8 +43,15 @@ def main() -> int:
         print(f"ERROR: invalid version '{version}' (expected e.g. 2.0.0)", file=sys.stderr)
         return 1
 
-    tag = args.tag.strip() or f"v{version}"
-    base_url = f"https://github.com/{args.repo.strip('/')}/releases/download/{tag}"
+    explicit_tag = args.tag.strip()
+    tag = explicit_tag or f"v{version}"
+    repo = args.repo.strip("/")
+    # Default to /releases/latest/download so release tag mismatches (e.g. v2.0.1 vs v2.0.0) never 404
+    base_url = (
+        f"https://github.com/{repo}/releases/download/{explicit_tag}"
+        if explicit_tag
+        else f"https://github.com/{repo}/releases/latest/download"
+    )
 
     manifest = {
         "version": version,
