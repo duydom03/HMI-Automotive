@@ -23,13 +23,13 @@ chmod +x "${TARGET_DIR}/Final_project"
 ln -sfn "${TARGET_DIR}" "${CURRENT_LINK}"
 
 if systemctl list-unit-files | grep -q "^${SERVICE_NAME}"; then
-  systemctl restart "${SERVICE_NAME}"
+  sudo -n systemctl restart "${SERVICE_NAME}"
   sleep 6
   if ! systemctl is-active --quiet "${SERVICE_NAME}"; then
     echo "[FOTA-RPi] New version v${NEW_VER} failed health check! Rolling back to ${PREV_TARGET}"
     if [[ -n "${PREV_TARGET}" && -d "${PREV_TARGET}" ]]; then
       ln -sfn "${PREV_TARGET}" "${CURRENT_LINK}"
-      systemctl restart "${SERVICE_NAME}"
+      sudo -n systemctl restart "${SERVICE_NAME}"
     fi
     exit 1
   fi

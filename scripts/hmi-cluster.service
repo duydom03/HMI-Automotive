@@ -6,10 +6,15 @@ After=network-online.target graphical.target
 Type=simple
 User=pi
 Environment=DISPLAY=:0
+Environment=XAUTHORITY=/home/pi/.Xauthority
 Environment=HMI_FULLSCREEN=1
 Environment=CAN_INTERFACE=can0
 Environment=FOTA_SERVER_URL=https://github.com/duydom03/HMI-Automotive/releases/latest/download/version.json
+# Bring up can0 on boot as root without bouncing it if already UP
+ExecStartPre=+/bin/sh -c 'ip link show can0 2>/dev/null | grep -q "state UP" || (ip link set can0 txqueuelen 1000 && ip link set can0 up type can bitrate 500000 restart-ms 100) || true'
 ExecStart=/opt/hmi/current/Final_project
+# Keep detached FOTA updater alive across service restart for health-check/rollback
+KillMode=process
 Restart=on-failure
 RestartSec=2
 

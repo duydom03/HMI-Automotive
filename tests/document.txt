@@ -264,3 +264,13 @@ SSH hoặc mở Terminal (trực tiếp / RealVNC) trên Raspberry Pi 3:
   - Mở Serial Monitor ESP32 xem TWAI có báo lỗi TX/RX hoặc ESP32 có bị reboot
     liên tục do Brownout Detector hay không.
 ================================================================================
+
+cd ~/HMI-Automotive && git pull origin release_ver2 && bash scripts/setup_rpi3.sh && sudo chown -R pi:pi /opt/hmi
+
+bash ~/HMI-Automotive/scripts/setup_can0.sh 8000000
+
+
+HMI_FULLSCREEN=1 /opt/hmi/current/Final_project
+
+
+Cách kiểm tra nhanh: Nhấn nút EN (RESET) trên ESP32 trong khi đang mở candump can0 trên RPi3.
